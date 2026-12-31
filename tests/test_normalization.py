@@ -180,6 +180,47 @@ def test_an_operation_outcome_is_reported_as_an_error_not_an_empty_record():
 
 
 @pytest.mark.parametrize(
+    "issue, expected",
+    [
+        pytest.param(
+            {"code": "forbidden", "details": {"text": "Consent is required"}},
+            "Consent is required",
+            id="details-text",
+        ),
+        pytest.param(
+            {
+                "code": "forbidden",
+                "details": {
+                    "coding": [{"system": "urn:example", "code": "59", "display": "Not allowed"}]
+                },
+            },
+            "Not allowed",
+            id="details-coding-only",
+        ),
+        pytest.param({"code": "forbidden"}, "forbidden", id="code-only"),
+        pytest.param(
+            {"code": "forbidden", "details": "Consent is required"},
+            "forbidden",
+            id="details-not-an-object",
+        ),
+        pytest.param(
+            {"code": "forbidden", "diagnostics": {"trace": 1}},
+            "forbidden",
+            id="diagnostics-not-a-string",
+        ),
+        pytest.param({}, "unknown issue", id="nothing-to-read"),
+    ],
+)
+def test_an_operation_outcome_gives_its_most_readable_reason(issue, expected):
+    outcome = {"resourceType": "OperationOutcome", "issue": [{"severity": "error", **issue}]}
+
+    result = normalize.normalize_response(outcome, fhir_type="Condition")
+
+    assert result["status"] == "error"
+    assert result["error"] == expected
+
+
+@pytest.mark.parametrize(
     "body",
     [
         pytest.param({}, id="empty-object"),
