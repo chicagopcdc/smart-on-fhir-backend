@@ -151,7 +151,10 @@ class GenericSMARTProvider(FHIRProvider):
             params["code_challenge"] = challenge
             params["code_challenge_method"] = "S256"
 
-        url = f"{config.authorization_endpoint}?{urlencode(params)}"
+        # The endpoint may already carry a query, which has to be kept (RFC 6749 §3.1).
+        endpoint = str(config.authorization_endpoint)
+        separator = "&" if "?" in endpoint else "?"
+        url = f"{endpoint}{separator}{urlencode(params)}"
         return AuthorizationRequest(url=url, code_verifier=code_verifier)
 
     async def exchange_token(

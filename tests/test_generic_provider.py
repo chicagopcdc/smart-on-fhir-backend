@@ -64,6 +64,20 @@ def test_auth_url_targets_discovered_endpoint_and_derives_aud_from_iss(epic_smar
     assert query["scope"] == ["openid launch/patient"]
 
 
+def test_auth_url_keeps_a_query_the_endpoint_already_carries(epic_smart_config):
+    config = _config(
+        epic_smart_config, authorization_endpoint=f"{EPIC_AUTHORIZE_URL}?tenant=abc"
+    )
+
+    auth = _provider().build_auth_url(config, state="state-123", scopes=["openid"])
+    query = parse_qs(urlparse(auth.url).query)
+
+    assert auth.url.startswith(f"{EPIC_AUTHORIZE_URL}?tenant=abc&")
+    assert query["tenant"] == ["abc"]
+    assert query["response_type"] == ["code"]
+    assert query["state"] == ["state-123"]
+
+
 def test_auth_url_adds_pkce_when_server_advertises_s256(epic_smart_config):
     config = _config(epic_smart_config)
     assert config.supports_pkce is True
