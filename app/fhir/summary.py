@@ -16,6 +16,7 @@ performs I/O, so the shape of a summary can be exercised without a server.
 
 from __future__ import annotations
 
+import datetime as dt
 from typing import Any, Sequence
 
 from app.providers import config
@@ -65,17 +66,28 @@ def validate_section_sources(names: frozenset[str], configs: dict) -> None:
 validate_section_sources(SUMMARY_RESOURCES, config.RESOURCE_FETCH_CONFIG)
 
 
+def _moment(date: str) -> dt.datetime:
+    """The point in time an item's date refers to.
+
+    Two servers can write their times with different UTC offsets, and those do not
+    sort chronologically as text. A partial date such as ``2019-03`` counts from
+    its start, and a date without an offset is read as UTC.
+    """
+    if len(date) < len("YYYY-MM-DD"):
+        date = f"{date}-01-01"[: len("YYYY-MM-DD")]
+    moment = dt.datetime.fromisoformat(date)
+    return moment if moment.tzinfo else moment.replace(tzinfo=dt.timezone.utc)
+
+
 def _newest_first(items: list[dict]) -> list[dict]:
     """Order a section newest first, with undated resources last rather than first.
 
-    ISO 8601 strings sort chronologically as text, so a partial date such as
-    ``2019-03`` still lands right without parsing. Dated and undated are ordered
-    separately because one reversed sort would float the undated to the top,
-    pushing real findings out of a capped section.
+    Dated and undated are ordered separately because one reversed sort would float
+    the undated to the top, pushing real findings out of a capped section.
     """
     dated = [item for item in items if item.get("date")]
     undated = [item for item in items if not item.get("date")]
-    dated.sort(key=lambda item: item["date"], reverse=True)
+    dated.sort(key=lambda item: _moment(item["date"]), reverse=True)
     return dated + undated
 
 

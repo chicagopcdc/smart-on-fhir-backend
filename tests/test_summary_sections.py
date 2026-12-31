@@ -123,6 +123,44 @@ def test_two_providers_merge_into_one_section_keeping_provenance():
     assert conditions["total"] == 2
 
 
+def test_dates_from_different_time_zones_are_ordered_by_when_they_happened():
+    # 23:00 on the 1st in Chicago is 05:00 UTC on the 2nd, so it is the later of
+    # the two even though its text sorts first.
+    epic = {"Condition": _envelope(
+        "Condition", [_condition("1", "Later", "2024-01-01T23:00:00-06:00")]
+    )}
+    cerner = {"Condition": _envelope(
+        "Condition", [_condition("2", "Earlier", "2024-01-02T01:00:00+00:00")]
+    )}
+
+    [conditions] = [
+        s for s in summary.build_sections([("CERNER", cerner), ("EPIC", epic)], limit=20)
+        if s["key"] == "conditions"
+    ]
+
+    assert [item["title"] for item in conditions["items"]] == ["Later", "Earlier"]
+
+
+def test_partial_and_missing_dates_keep_their_place_in_a_section():
+    entries = [
+        _condition("1", "Undated", None),
+        _condition("2", "Year", "2019"),
+        _condition("3", "Month", "2019-03"),
+        _condition("4", "Day", "2019-03-04"),
+        _condition("5", "Time", "2019-03-04T09:30:00Z"),
+    ]
+    resources = {"Condition": _envelope("Condition", entries)}
+
+    [conditions] = [
+        s for s in summary.build_sections([("EPIC", resources)], limit=20)
+        if s["key"] == "conditions"
+    ]
+
+    assert [item["title"] for item in conditions["items"]] == [
+        "Time", "Day", "Month", "Year", "Undated"
+    ]
+
+
 def test_the_two_observation_searches_stay_in_their_own_sections():
     """Vital signs and laboratory results are both Observations, and a reader
     does not want them in one list."""
