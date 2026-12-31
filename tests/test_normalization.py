@@ -455,7 +455,14 @@ def test_the_full_validated_resource_travels_with_the_summary():
 # --- Observation carries its result in one of several places -----------------
 
 
-OBSERVATION_DETAIL_KEYS = {"value", "unit", "components", "interpretation", "referenceRange"}
+OBSERVATION_DETAIL_KEYS = {
+    "value",
+    "comparator",
+    "unit",
+    "components",
+    "interpretation",
+    "referenceRange",
+}
 
 
 def test_a_quantity_result_keeps_its_number_and_unit():
@@ -487,6 +494,43 @@ def test_a_quantity_falls_back_to_its_ucum_code_when_no_unit_is_spelled_out():
     summary = normalize.normalize_response(bundle(obs), fhir_type="Observation")["entries"][0]
 
     assert summary["detail"]["unit"] == "10*9/L"
+
+
+def test_a_result_outside_the_measurable_range_keeps_its_comparator():
+    # A lab reports "<0.01" when the result is below what it can measure. Without
+    # the comparator that reads as a measurement of exactly 0.01.
+    obs = observation(valueQuantity={"value": 0.01, "comparator": "<", "unit": "ng/mL"})
+
+    summary = normalize.normalize_response(bundle(obs), fhir_type="Observation")["entries"][0]
+
+    assert summary["detail"]["value"] == 0.01
+    assert summary["detail"]["comparator"] == "<"
+    assert summary["detail"]["unit"] == "ng/mL"
+
+
+def test_an_exact_result_has_no_comparator():
+    obs = observation(valueQuantity={"value": 13.2, "unit": "g/dL"})
+
+    summary = normalize.normalize_response(bundle(obs), fhir_type="Observation")["entries"][0]
+
+    assert summary["detail"]["comparator"] is None
+
+
+def test_a_component_keeps_its_comparator():
+    obs = observation(
+        component=[
+            {
+                "code": {"text": "Protein"},
+                "valueQuantity": {"value": 300, "comparator": ">=", "unit": "mg/dL"},
+            }
+        ]
+    )
+
+    summary = normalize.normalize_response(bundle(obs), fhir_type="Observation")["entries"][0]
+
+    [component] = summary["detail"]["components"]
+    assert component["value"] == 300
+    assert component["comparator"] == ">="
 
 
 def test_a_lab_result_carries_the_flag_and_range_that_make_it_readable():
@@ -595,12 +639,14 @@ def test_a_blood_pressure_reports_its_components_because_it_has_no_value_of_its_
             "title": "Systolic",
             "code": {"system": "http://loinc.org", "code": "8480-6", "display": "Systolic"},
             "value": 108,
+            "comparator": None,
             "unit": "mm[Hg]",
         },
         {
             "title": "Diastolic",
             "code": {"system": "http://loinc.org", "code": "8462-4", "display": "Diastolic"},
             "value": 72,
+            "comparator": None,
             "unit": "mm[Hg]",
         },
     ]

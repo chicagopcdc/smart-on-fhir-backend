@@ -182,9 +182,9 @@ class ResourceSummary(APIModel):
 
     `title`, `code`, `status`, `date` and `category` are comparable across
     resource types; `detail` is what differs between them, so its keys depend on
-    the type. An Observation's is `{value, unit, components, interpretation,
-    referenceRange}`; a Condition's is `{verificationStatus, severity,
-    abatement}`.
+    the type. An Observation's is `{value, comparator, unit, components,
+    interpretation, referenceRange}`; a Condition's is `{verificationStatus,
+    severity, abatement}`.
     """
 
     id: str | None = None
