@@ -546,6 +546,15 @@ def _scalar_value(node) -> tuple[Any, str | None]:
     return None, None
 
 
+def _comparator(node) -> str | None:
+    """How a measured number relates to the real one, where it is not exact.
+
+    A result past the limit of what the lab can measure arrives as a number and
+    a comparator, "< 0.01". The number alone would read as an exact measurement.
+    """
+    return getattr(getattr(node, "valueQuantity", None), "comparator", None)
+
+
 def _summarize_component(component) -> dict:
     """One measurement inside a panel, carrying the code that identifies it."""
     value, unit = _scalar_value(component)
@@ -553,6 +562,7 @@ def _summarize_component(component) -> dict:
         "title": _concept_text(component.code),
         "code": _concept_coding(component.code),
         "value": value,
+        "comparator": _comparator(component),
         "unit": unit,
     }
 
@@ -595,6 +605,7 @@ def _summarize_observation(r) -> dict:
         "category": _category_code(r.category),
         "detail": {
             "value": value,
+            "comparator": _comparator(r),
             "unit": unit,
             "components": [_summarize_component(c) for c in r.component or []],
             "interpretation": _concept_text(_first(r.interpretation or [])),

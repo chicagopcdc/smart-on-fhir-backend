@@ -246,8 +246,10 @@ a logged warning and counted in `skipped`, rather than costing the whole read.
 signs and laboratory searches keep their own buckets while both hold `Observation`
 entries. `title`, `code`, `status`, `date` and `category` mean the same thing for
 every type; `detail` is what differs between them. An Observation's is
-`{value, unit, components, interpretation, referenceRange}`, where a panel such as
-a blood pressure carries its numbers in `components` and no `value` of its own.
+`{value, comparator, unit, components, interpretation, referenceRange}`, where a
+panel such as a blood pressure carries its numbers in `components` and no `value` of
+its own. `comparator` is `<`, `<=`, `>=` or `>` when the server reported a limit
+rather than an exact number, and null otherwise.
 The full resource travels with each summary, so nothing the server sent is lost.
 
 One page per resource type is read. `total` and `truncated` report that rather than
