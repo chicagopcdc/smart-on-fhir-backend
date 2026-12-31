@@ -201,14 +201,32 @@ def _envelope(
     }
 
 
+def _issue_text(issue: dict) -> str:
+    """The most readable reason one OperationOutcome issue gives.
+
+    The body is read as the server sent it, without the models, so a field of the
+    wrong type is passed over rather than trusted.
+    """
+    details = issue.get("details")
+    if not isinstance(details, dict):
+        details = {}
+    codings = details.get("coding")
+    if not isinstance(codings, list):
+        codings = []
+    candidates = [
+        issue.get("diagnostics"),
+        details.get("text"),
+        *(coding.get("display") for coding in codings if isinstance(coding, dict)),
+        issue.get("code"),
+    ]
+    return next((text for text in candidates if text and isinstance(text, str)), "unknown issue")
+
+
 def _outcome_text(outcome: dict) -> str:
     """The readable part of an OperationOutcome, for the envelope's error."""
-    messages = []
-    for issue in outcome.get("issue") or []:
-        if not isinstance(issue, dict):
-            continue
-        text = issue.get("diagnostics") or (issue.get("details") or {}).get("text")
-        messages.append(text or issue.get("code") or "unknown issue")
+    messages = [
+        _issue_text(issue) for issue in outcome.get("issue") or [] if isinstance(issue, dict)
+    ]
     return "; ".join(messages) or "Provider returned an OperationOutcome"
 
 
