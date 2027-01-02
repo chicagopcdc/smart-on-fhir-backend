@@ -367,7 +367,8 @@ async def read_summary(
         ge=1,
         le=100,
         description="Most-recent items to return per section. The section's "
-        "`total` still reports everything the servers hold.",
+        "`total` reports everything the servers hold where they say; where they "
+        "do not, it is what arrived, and `truncated` is true when more is behind it.",
     ),
     provider: str = Query(
         default=None,

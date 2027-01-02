@@ -13,7 +13,13 @@ from app.fhir import normalize, summary
 from app.providers import config
 
 
-def _envelope(fhir_type: str, entries: list[dict], *, total: int | None = None) -> dict:
+def _envelope(
+    fhir_type: str,
+    entries: list[dict],
+    *,
+    total: int | None = None,
+    next_url: str | None = None,
+) -> dict:
     """A successful read, built the way normalize builds one."""
     bundle = {
         "resourceType": "Bundle",
@@ -22,6 +28,8 @@ def _envelope(fhir_type: str, entries: list[dict], *, total: int | None = None) 
     }
     if total is not None:
         bundle["total"] = total
+    if next_url is not None:
+        bundle["link"] = [{"relation": "next", "url": next_url}]
     return normalize.normalize_response(bundle, fhir_type=fhir_type)
 
 
@@ -86,6 +94,29 @@ def test_a_server_that_omits_bundle_total_falls_back_to_what_arrived():
     ]
 
     assert conditions["total"] == 2
+    assert conditions["truncated"] is False
+
+
+def test_a_section_with_more_behind_it_says_so():
+    """With no Bundle.total, what arrived stands in for the total, so only the
+    flag says that the section holds less than the server does."""
+    entries = [_condition("1", "One", "2020-01-01"), _condition("2", "Two", "2021-01-01")]
+    first_page = _envelope(
+        "Condition", entries, next_url="https://fhir.example.org/Condition?page=2"
+    )
+    whole = _envelope("Condition", [_condition("3", "Three", "2022-01-01")])
+
+    sections = {
+        s["key"]: s
+        for s in summary.build_sections(
+            [("EPIC", {"Condition": first_page}), ("CERNER", {"Condition": whole})],
+            limit=20,
+        )
+    }
+
+    # One connection with more behind it is enough: the merged section is partial.
+    assert (sections["conditions"]["total"], sections["conditions"]["truncated"]) == (3, True)
+    assert sections["medications"]["truncated"] is False
 
 
 def test_a_failed_read_contributes_nothing_rather_than_zero():
@@ -172,3 +203,40 @@ def test_every_section_names_a_resource_the_backend_can_actually_fetch():
     """A typo here would leave a section permanently empty, which reads as the
     patient having none of it rather than as the mistake it is."""
     assert summary.SUMMARY_RESOURCES <= set(config.RESOURCE_FETCH_CONFIG)
+
+
+def _conditions_section(sections: list[dict]) -> tuple[int, int, bool]:
+    section = {s["key"]: s for s in sections}["conditions"]
+    return section["total"], section["returned"], section["truncated"]
+
+
+def test_limit_cutting_items_does_not_set_truncated():
+    # `limit` is the caller's own choice of how many items to show; every item the
+    # server holds did arrive, so nothing is missing and the flag stays false.
+    five = [_condition(str(i), f"C{i}", f"202{i}-01-01") for i in range(5)]
+    sections = summary.build_sections(
+        [("CERNER", {"Condition": _envelope("Condition", five)})], limit=2
+    )
+    assert _conditions_section(sections) == (5, 2, False)
+
+
+def test_a_partial_read_from_any_provider_sets_truncated():
+    # The partial read comes second here, so a flag that only looked at the first
+    # provider would wrongly say false.
+    nxt = "https://x.example/Condition?page=2"
+    whole = _envelope("Condition", [_condition("1", "A", "2020-01-01")])
+    part = _envelope("Condition", [_condition("2", "B", "2021-01-01")], next_url=nxt)
+    sections = summary.build_sections(
+        [("CERNER", {"Condition": whole}), ("EPIC", {"Condition": part})], limit=20
+    )
+    assert _conditions_section(sections)[2] is True
+
+
+def test_a_next_link_sets_truncated_even_with_a_bundle_total():
+    # The flag mirrors the record envelope's `truncated` ("a next page exists"),
+    # not "total is a guess": `items` is still incomplete when the server did say
+    # how many it holds.
+    nxt = "https://x.example/Condition?page=2"
+    envelope = _envelope("Condition", [_condition("1", "A", "2020-01-01")], total=17, next_url=nxt)
+    sections = summary.build_sections([("EPIC", {"Condition": envelope})], limit=20)
+    assert _conditions_section(sections) == (17, 1, True)
