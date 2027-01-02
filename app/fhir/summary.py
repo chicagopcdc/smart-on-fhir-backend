@@ -100,6 +100,19 @@ def _reported_total(envelope: Any, counted: int) -> int:
     return total if isinstance(total, int) and not isinstance(total, bool) else counted
 
 
+def _truncated(envelope: Any) -> bool:
+    """Whether a read that succeeded has more behind it than arrived.
+
+    A failed read is not counted: it is reported as an issue of its own, and has
+    no list to be short.
+    """
+    return (
+        isinstance(envelope, dict)
+        and envelope.get("status") == "ok"
+        and envelope.get("truncated") is True
+    )
+
+
 def build_sections(
     per_connection: Sequence[tuple[str, dict]], *, limit: int
 ) -> list[dict]:
@@ -114,12 +127,17 @@ def build_sections(
     for key, title, resource_names in SECTIONS:
         items: list[dict] = []
         total = 0
+        truncated = False
 
         for provider, resources in per_connection:
             for name in resource_names:
                 envelope = (resources or {}).get(name)
                 entries = _entries(envelope)
                 total += _reported_total(envelope, len(entries))
+                # Carried up because nothing else here would show it: where a
+                # server omits Bundle.total, what arrived stands in for the total,
+                # and one page of several would then look like the whole list.
+                truncated = truncated or _truncated(envelope)
                 # Provenance travels with the item, so a merged section can still
                 # answer which server each finding came from.
                 items.extend({**entry, "provider": provider} for entry in entries)
@@ -131,6 +149,7 @@ def build_sections(
                 "title": title,
                 "resourceTypes": list(resource_names),
                 "total": total,
+                "truncated": truncated,
                 "returned": min(len(items), limit),
                 "items": items[:limit],
             }

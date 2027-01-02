@@ -332,6 +332,12 @@ class SummarySection(APIModel):
         "a server omits `Bundle.total`, its own page count stands in.",
         examples=[14],
     )
+    truncated: bool = Field(
+        description="At least one read feeding this section has more behind it "
+        "than was read, so where a server omits `Bundle.total`, `total` counts "
+        "only what arrived.",
+        examples=[False],
+    )
     returned: int = Field(
         description="How many are in `items`, which is capped by `limit`.",
         examples=[14],

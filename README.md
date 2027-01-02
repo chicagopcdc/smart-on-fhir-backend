@@ -262,7 +262,9 @@ point, so each item carries the `provider` it came from and each section is sort
 newest first, with undated resources last rather than floated to the top.
 
 `?limit=` caps the items per section (20 by default); a section's `total` still reports
-everything the servers hold. `?provider=` narrows to one connection.
+everything the servers hold, where they say. Many servers do not send a total, and then
+it is what arrived, so a section with more behind it carries `truncated: true` rather
+than presenting a partial list as a whole one. `?provider=` narrows to one connection.
 
 ```jsonc
 {
@@ -280,6 +282,7 @@ everything the servers hold. `?provider=` narrows to one connection.
   "sections": [
     { "key": "conditions", "title": "Conditions", "resourceTypes": ["Condition"],
       "total": 14,        // across connections; server-claimed where given
+      "truncated": false, // true when a read feeding this section has more behind it
       "returned": 14,     // what fitted in `limit`
       "items": [ { "provider": "EPIC_SANDBOX", "title": "Hyperlipidemia", "...": "..." } ] }
   ],

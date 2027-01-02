@@ -202,6 +202,27 @@ async def test_limit_caps_the_items_without_hiding_the_count(db_url):
         assert section["total"] == by_key[section["key"]]["total"]
 
 
+@respx.mock
+async def test_a_section_says_when_its_server_holds_more_than_was_read(db_url):
+    async with app_db(db_url):
+        async with client() as http:
+            connected = await _connect_server(http, CERNER)
+            response = await http.get(
+                f"/patients/{connected['patientId']}/summary",
+                headers=_auth(connected["sessionId"]),
+            )
+
+    assert response.status_code == 200, response.text
+    by_key = {s["key"]: s for s in response.json()["sections"]}
+
+    # Cerner sends no Bundle.total, so a section's total is what arrived. Its
+    # Encounter search links on to a next page; its Condition search does not.
+    encounters = by_key["encounters"]
+    assert (encounters["total"], encounters["returned"]) == (2, 2)
+    assert encounters["truncated"] is True
+    assert by_key["conditions"]["truncated"] is False
+
+
 # --- more than one provider --------------------------------------------------
 
 
